@@ -1,4 +1,17 @@
 const DEFAULT_CATEGORIES = [
+    {
+      "id": "link-1796089200043",
+      "title": "HRMS",
+      "url": "https://hrms42.thai-nrls.org/HRMS11119/Account/Login",
+      "categoryId": "reports-stat",
+      "badge": "IPD",
+      "description": "",
+      "color": "blue",
+      "target": "_blank",
+      "isPinned": false,
+      "iconType": "preset",
+      "iconValue": "ClipboardCheck"
+    },
   {
     "id": "rx-system",
     "name": "ระบบงานจ่ายยา & คำสั่งยา",

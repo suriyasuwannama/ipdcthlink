@@ -501,12 +501,12 @@ function renderLinkCardHTML(link) {
 
       <!-- Title & Compact Metadata -->
       <div class="min-w-0 flex-1">
-        <h3 class="${isUltra ? 'text-[13px]' : 'text-[14px]'} font-semibold text-slate-800 leading-snug truncate group-hover:text-teal-700 transition-colors">
+        <h3 class="${isUltra ? 'text-[13px]' : 'text-[14px]'} font-semibold text-slate-800 leading-snug card-title-clamp group-hover:text-teal-700 transition-colors">
           <a href="${escapeHTML(link.url)}" target="${link.target || '_blank'}" rel="noopener noreferrer" class="card-link">
             ${escapeHTML(link.title)}
           </a>
         </h3>
-        <div class="flex items-center gap-1.5 mt-0.5 min-w-0">
+        <div class="flex items-center gap-1.5 mt-1 min-w-0">
           ${badgeHTML}
           ${!isUltra ? `<span class="text-[11px] text-slate-400 truncate">${escapeHTML(subText)}</span>` : ''}
         </div>
@@ -514,10 +514,6 @@ function renderLinkCardHTML(link) {
 
       <!-- Independent Right Actions (Elevated above stretched link via CSS) -->
       <div class="flex items-center gap-0.5 shrink-0">
-        ${!appState.isAdminMode ? `
-          <span class="card-open-hint text-teal-600 text-xs font-semibold pr-0.5 hidden sm:inline" aria-hidden="true">↗</span>
-        ` : ''}
-
         <button type="button" onclick="togglePinLink('${link.id}', event)" title="${link.isPinned ? 'ยกเลิกการปักหมุด' : 'ปักหมุดไว้ด้านบน'}" aria-label="${link.isPinned ? 'ยกเลิกการปักหมุด' : 'ปักหมุด'} ${escapeHTML(link.title)}" class="w-6 h-6 rounded-md flex items-center justify-center text-xs transition-colors ${
           link.isPinned
             ? 'text-amber-500 bg-amber-50 hover:bg-amber-100'

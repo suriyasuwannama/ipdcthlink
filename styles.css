@@ -1,106 +1,319 @@
-/* CTH IPD Link Portal Stylesheet */
-@import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap');
+/* CTH IPD Link Portal Stylesheet - Compact Modern Medical Design */
 
 :root {
-  --primary-bg: #f8fafc;
+  --primary-bg: #f4f7f9;
+  --surface-bg: #ffffff;
   --header-bg: #0f766e;
   --header-text: #ffffff;
+  --scrollbar-thumb: #64748b;
+  --scrollbar-track: #e2e8f0;
+}
+
+html {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
 }
 
 body {
   font-family: 'Sarabun', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background-color: #f1f5f9;
+  background-color: var(--primary-bg);
   color: #0f172a;
-  min-height: 100vh;
+  min-block-size: 100dvh;
   margin: 0;
   padding: 0;
 }
 
-/* Glassmorphism & Card Shadows */
-.card-shadow {
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+/* Standard Scrollbar with WCAG 3:1+ contrast & legacy WebKit fallback */
+.custom-scroll {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
 }
 
-.card-hover {
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+.filter-scroll {
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
 }
 
-.card-hover:hover {
-  transform: translateY(-4px) scale(1.02);
-  box-shadow: 0 12px 24px -4px rgba(15, 118, 110, 0.15), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+@supports not (scrollbar-color: auto) {
+  html,
+  .custom-scroll {
+    scrollbar-width: auto;
+  }
+
+  html::-webkit-scrollbar,
+  .custom-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  html::-webkit-scrollbar-track,
+  .custom-scroll::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  html::-webkit-scrollbar-thumb,
+  .custom-scroll::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+
+  .filter-scroll::-webkit-scrollbar {
+    display: none;
+  }
 }
 
-/* Color Accent Variants for Cards */
+/* Responsive Compact Card Grid */
+.link-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(222px, 1fr));
+  gap: 0.6rem;
+}
+
+.link-grid.density-ultra {
+  grid-template-columns: repeat(auto-fill, minmax(186px, 1fr));
+  gap: 0.45rem;
+}
+
+/* Category Icon SVG Fix */
+.cat-icon-box svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+}
+
+/* Compact Link Card (Stretched-Link Pattern with Independent Actions) */
+.link-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.75rem 0.65rem 0.85rem;
+  background-color: var(--surface-bg);
+  border: 1px solid #e2e8f0;
+  border-inline-start-width: 3.5px;
+  border-radius: 0.85rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.18s ease,
+              background-color 0.18s ease;
+  min-inline-size: 0;
+}
+
+.link-grid.density-ultra .link-card {
+  gap: 0.55rem;
+  padding: 0.45rem 0.55rem 0.45rem 0.65rem;
+  border-radius: 0.7rem;
+}
+
+.link-card a.card-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.link-card a.card-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.link-card a.card-link:focus-visible {
+  outline: none;
+}
+
+.link-card:has(a.card-link:focus-visible) {
+  outline: 2px solid #0d9488;
+  outline-offset: 2px;
+}
+
+.link-card:has(a.card-link:hover) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px -6px rgba(15, 118, 110, 0.18), 0 2px 6px -2px rgba(15, 23, 42, 0.06);
+  border-color: #cbd5e1;
+}
+
+/* Keep independent card buttons above the stretched link overlay */
+.link-card:has(a.card-link) button {
+  position: relative;
+  z-index: 1;
+}
+
+/* Compact Icon Box */
+.compact-icon-box {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 0.65rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+}
+
+.compact-icon-box svg,
+.compact-icon-box img {
+  display: block;
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.link-grid.density-ultra .compact-icon-box {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  border-radius: 0.5rem;
+}
+
+.link-grid.density-ultra .compact-icon-box svg,
+.link-grid.density-ultra .compact-icon-box img {
+  width: 17px;
+  height: 17px;
+}
+
+.link-card:has(a.card-link:hover) .compact-icon-box {
+  transform: scale(1.06);
+}
+
+/* Accent Color Themes (Left Stripe + Soft Tinted Icon + Badge) */
 .accent-emerald {
-  border-top: 4px solid #10b981;
+  border-inline-start-color: #10b981;
 }
 .accent-emerald .icon-bg {
   background-color: #d1fae5;
   color: #047857;
 }
+.accent-emerald .badge-tint {
+  background-color: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
 
 .accent-teal {
-  border-top: 4px solid #14b8a6;
+  border-inline-start-color: #14b8a6;
 }
 .accent-teal .icon-bg {
   background-color: #ccfbf1;
   color: #0f766e;
 }
+.accent-teal .badge-tint {
+  background-color: #f0fdfa;
+  color: #0f766e;
+  border-color: #99f6e4;
+}
 
 .accent-blue {
-  border-top: 4px solid #3b82f6;
+  border-inline-start-color: #3b82f6;
 }
 .accent-blue .icon-bg {
   background-color: #dbeafe;
   color: #1d4ed8;
 }
+.accent-blue .badge-tint {
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
 
 .accent-indigo {
-  border-top: 4px solid #6366f1;
+  border-inline-start-color: #6366f1;
 }
 .accent-indigo .icon-bg {
   background-color: #e0e7ff;
   color: #4338ca;
 }
+.accent-indigo .badge-tint {
+  background-color: #eef2ff;
+  color: #4338ca;
+  border-color: #c7d2fe;
+}
 
 .accent-purple {
-  border-top: 4px solid #a855f7;
+  border-inline-start-color: #a855f7;
 }
 .accent-purple .icon-bg {
   background-color: #f3e8ff;
   color: #7e22ce;
 }
+.accent-purple .badge-tint {
+  background-color: #faf5ff;
+  color: #7e22ce;
+  border-color: #e9d5ff;
+}
 
 .accent-amber {
-  border-top: 4px solid #f59e0b;
+  border-inline-start-color: #f59e0b;
 }
 .accent-amber .icon-bg {
   background-color: #fef3c7;
   color: #b45309;
 }
+.accent-amber .badge-tint {
+  background-color: #fffbeb;
+  color: #b45309;
+  border-color: #fde68a;
+}
 
 .accent-rose {
-  border-top: 4px solid #f43f5e;
+  border-inline-start-color: #f43f5e;
 }
 .accent-rose .icon-bg {
   background-color: #ffe4e6;
   color: #be123c;
 }
+.accent-rose .badge-tint {
+  background-color: #fff1f2;
+  color: #be123c;
+  border-color: #fecdd3;
+}
+
+/* Category Pill Row */
+.pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  flex-wrap: balance;
+  align-items: center;
+  gap: 0.35rem;
+  min-inline-size: 0;
+}
+
+/* External hover hint */
+.card-open-hint {
+  opacity: 0;
+  transform: translateX(-2px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.link-card:has(a.card-link:hover) .card-open-hint {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* Edit Mode Visual Cue */
+.edit-mode-active {
+  border-style: dashed;
+  border-color: #0d9488;
+  border-inline-start-style: solid;
+  background-color: #f0fdfa;
+}
 
 /* Modal Animations */
 .modal-backdrop {
-  background-color: rgba(15, 23, 42, 0.6);
+  background-color: rgba(15, 23, 42, 0.55);
   backdrop-filter: blur(4px);
 }
 
 .modal-enter {
-  animation: modalIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: modalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes modalIn {
   from {
     opacity: 0;
-    transform: scale(0.95) translateY(10px);
+    transform: scale(0.96) translateY(8px);
   }
   to {
     opacity: 1;
@@ -108,38 +321,19 @@ body {
   }
 }
 
-/* Custom Scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-track {
-  background: #f1f5f9;
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+/* Preset Icon Picker SVG sizing */
+.preset-icon-item svg {
+  display: block;
+  width: 20px;
+  height: 20px;
 }
 
-/* Icon size utilities */
-.big-icon-box {
-  width: 72px;
-  height: 72px;
-  min-width: 72px;
-  min-height: 72px;
-}
-
-.big-icon-box svg, .big-icon-box img {
-  width: 44px;
-  height: 44px;
-  object-fit: contain;
-}
-
-/* Edit Mode Border Glow */
-.edit-mode-active {
-  border: 2px dashed #0f766e;
-  background-color: #f0fdf4;
+@media (prefers-reduced-motion: reduce) {
+  .link-card,
+  .compact-icon-box,
+  .card-open-hint,
+  .modal-enter {
+    transition: none;
+    animation: none;
+  }
 }

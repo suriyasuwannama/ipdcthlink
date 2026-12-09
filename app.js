@@ -3,10 +3,22 @@
  * โรงพยาบาลจอมทอง - ห้องยาผู้ป่วยใน
  */
 
-// Key Storage
+// Key Storage (keep existing keys so saved user data persists seamlessly)
 const STORAGE_KEY_LINKS = 'cth_ipd_portal_links_v1';
 const STORAGE_KEY_CATEGORIES = 'cth_ipd_portal_categories_v1';
 const STORAGE_KEY_ADMIN = 'cth_ipd_portal_admin_mode';
+const STORAGE_KEY_DENSITY = 'cth_ipd_portal_density_v1';
+
+// Category Icon Color Map
+const CATEGORY_ICON_COLORS = {
+  emerald: 'bg-emerald-100 text-emerald-700',
+  teal: 'bg-teal-100 text-teal-700',
+  blue: 'bg-blue-100 text-blue-700',
+  indigo: 'bg-indigo-100 text-indigo-700',
+  purple: 'bg-purple-100 text-purple-700',
+  amber: 'bg-amber-100 text-amber-700',
+  rose: 'bg-rose-100 text-rose-700'
+};
 
 // Preset Lucide Icon SVG Definitions
 const PRESET_ICONS = {
@@ -38,6 +50,7 @@ let appState = {
   links: [],
   searchQuery: '',
   activeCategoryFilter: 'all', // 'all', 'pinned', or categoryId
+  density: 'compact', // 'compact' | 'ultra'
   isAdminMode: false,
   editingLinkId: null,
   deletingLinkId: null,
@@ -57,20 +70,21 @@ function loadData() {
     const savedCategories = localStorage.getItem(STORAGE_KEY_CATEGORIES);
     const savedLinks = localStorage.getItem(STORAGE_KEY_LINKS);
     const savedAdmin = localStorage.getItem(STORAGE_KEY_ADMIN);
+    const savedDensity = localStorage.getItem(STORAGE_KEY_DENSITY);
 
     appState.categories = (savedCategories && savedCategories !== 'undefined') ? JSON.parse(savedCategories) : [...DEFAULT_CATEGORIES];
     appState.links = (savedLinks && savedLinks !== 'undefined') ? JSON.parse(savedLinks) : [...DEFAULT_LINKS];
     appState.isAdminMode = savedAdmin === 'true';
-    
-    // ตรวจสอบกรณีได้ค่าเป็นอาเรย์ว่าง ให้ดึงค่าเริ่มต้นกลับมา
+    appState.density = savedDensity === 'ultra' ? 'ultra' : 'compact';
+
     if (!appState.categories || appState.categories.length === 0) appState.categories = [...DEFAULT_CATEGORIES];
     if (!appState.links || appState.links.length === 0) appState.links = [...DEFAULT_LINKS];
   } catch (error) {
-    console.error("Storage Error: ", error);
-    // หากเกิด Error จาก Browser หรือข้อมูลเสีย ให้ใช้ค่า Default 
+    console.error('Storage Error: ', error);
     appState.categories = [...DEFAULT_CATEGORIES];
     appState.links = [...DEFAULT_LINKS];
     appState.isAdminMode = false;
+    appState.density = 'compact';
   }
 }
 
@@ -79,64 +93,94 @@ function saveData() {
   localStorage.setItem(STORAGE_KEY_CATEGORIES, JSON.stringify(appState.categories));
   localStorage.setItem(STORAGE_KEY_LINKS, JSON.stringify(appState.links));
   localStorage.setItem(STORAGE_KEY_ADMIN, appState.isAdminMode);
+  localStorage.setItem(STORAGE_KEY_DENSITY, appState.density);
 }
 
 // Setup Main Event Listeners
 function setupEventListeners() {
-  // Search Input
   const searchInput = document.getElementById('search-input');
+  const clearSearchBtn = document.getElementById('clear-search-btn');
+
   if (searchInput) {
     searchInput.addEventListener('input', (e) => {
       appState.searchQuery = e.target.value.trim().toLowerCase();
-      renderApp();
+      updateClearSearchVisibility();
+      renderLinkGrid();
     });
   }
 
-  // Clear Search
-  const clearSearchBtn = document.getElementById('clear-search-btn');
   if (clearSearchBtn) {
     clearSearchBtn.addEventListener('click', () => {
-      if (searchInput) searchInput.value = '';
+      if (searchInput) {
+        searchInput.value = '';
+        searchInput.focus();
+      }
       appState.searchQuery = '';
-      renderApp();
+      updateClearSearchVisibility();
+      renderLinkGrid();
     });
   }
 
+  // Keyboard shortcuts: '/' to search, 'Escape' to close modal or clear search
+  document.addEventListener('keydown', (e) => {
+    const linkModalOpen = !document.getElementById('link-modal')?.classList.contains('hidden');
+    const deleteModalOpen = !document.getElementById('delete-modal')?.classList.contains('hidden');
+
+    if (e.key === 'Escape') {
+      if (linkModalOpen) {
+        closeLinkModal();
+        return;
+      }
+      if (deleteModalOpen) {
+        closeDeleteModal();
+        return;
+      }
+      if (document.activeElement === searchInput && searchInput.value) {
+        searchInput.value = '';
+        appState.searchQuery = '';
+        updateClearSearchVisibility();
+        renderLinkGrid();
+      }
+      return;
+    }
+
+    if (e.key === '/' && !linkModalOpen && !deleteModalOpen) {
+      const tag = document.activeElement?.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        e.preventDefault();
+        searchInput?.focus();
+      }
+    }
+  });
+
+  // Density Toggle
+  document.getElementById('density-compact-btn')?.addEventListener('click', () => setDensity('compact'));
+  document.getElementById('density-ultra-btn')?.addEventListener('click', () => setDensity('ultra'));
+
   // Admin Mode Toggle
-  const adminToggle = document.getElementById('admin-toggle-btn');
-  if (adminToggle) {
-    adminToggle.addEventListener('click', toggleAdminMode);
-  }
+  document.getElementById('admin-toggle-btn')?.addEventListener('click', toggleAdminMode);
 
   // Add Link Modal Triggers
-  const addLinkBtn = document.getElementById('add-link-btn');
-  if (addLinkBtn) {
-    addLinkBtn.addEventListener('click', () => openLinkModal());
-  }
+  document.getElementById('add-link-btn')?.addEventListener('click', () => openLinkModal());
 
-  // Modal Close Buttons
+  // Modal Close Buttons & Backdrops
   document.getElementById('link-modal-close')?.addEventListener('click', closeLinkModal);
   document.getElementById('link-modal-cancel')?.addEventListener('click', closeLinkModal);
-  document.getElementById('delete-modal-close')?.addEventListener('click', closeDeleteModal);
+  document.getElementById('link-modal-backdrop')?.addEventListener('click', closeLinkModal);
   document.getElementById('delete-modal-cancel')?.addEventListener('click', closeDeleteModal);
+  document.getElementById('delete-modal-backdrop')?.addEventListener('click', closeDeleteModal);
   document.getElementById('delete-modal-confirm')?.addEventListener('click', confirmDeleteLink);
 
   // Link Modal Icon Type Switches
-  const iconTypePreset = document.getElementById('icon-type-preset');
-  const iconTypeUrl = document.getElementById('icon-type-url');
-  const iconTypeFile = document.getElementById('icon-type-file');
-
-  iconTypePreset?.addEventListener('change', updateIconInputVisibility);
-  iconTypeUrl?.addEventListener('change', updateIconInputVisibility);
-  iconTypeFile?.addEventListener('change', updateIconInputVisibility);
+  document.getElementById('icon-type-preset')?.addEventListener('change', updateIconInputVisibility);
+  document.getElementById('icon-type-url')?.addEventListener('change', updateIconInputVisibility);
+  document.getElementById('icon-type-file')?.addEventListener('change', updateIconInputVisibility);
 
   // File upload input change
-  const iconFileInput = document.getElementById('icon-file-input');
-  iconFileInput?.addEventListener('change', handleFileUpload);
+  document.getElementById('icon-file-input')?.addEventListener('change', handleFileUpload);
 
   // Link Form Submit
-  const linkForm = document.getElementById('link-form');
-  linkForm?.addEventListener('submit', handleSaveLink);
+  document.getElementById('link-form')?.addEventListener('submit', handleSaveLink);
 
   // Import / Export JSON
   document.getElementById('export-json-btn')?.addEventListener('click', exportJSONBackup);
@@ -147,6 +191,40 @@ function setupEventListeners() {
 
   // Reset Default Data
   document.getElementById('reset-default-btn')?.addEventListener('click', resetToDefaultData);
+}
+
+function updateClearSearchVisibility() {
+  const clearSearchBtn = document.getElementById('clear-search-btn');
+  if (!clearSearchBtn) return;
+  clearSearchBtn.classList.toggle('hidden', !appState.searchQuery);
+}
+
+function setDensity(mode) {
+  appState.density = mode === 'ultra' ? 'ultra' : 'compact';
+  saveData();
+  renderDensityUI();
+  renderLinkGrid();
+}
+
+function renderDensityUI() {
+  const compactBtn = document.getElementById('density-compact-btn');
+  const ultraBtn = document.getElementById('density-ultra-btn');
+  if (!compactBtn || !ultraBtn) return;
+
+  const activeClasses = ['bg-white', 'text-teal-800', 'shadow-sm'];
+  const inactiveClasses = ['text-slate-500', 'hover:text-slate-800'];
+
+  if (appState.density === 'ultra') {
+    ultraBtn.classList.add(...activeClasses);
+    ultraBtn.classList.remove(...inactiveClasses);
+    compactBtn.classList.remove(...activeClasses);
+    compactBtn.classList.add(...inactiveClasses);
+  } else {
+    compactBtn.classList.add(...activeClasses);
+    compactBtn.classList.remove(...inactiveClasses);
+    ultraBtn.classList.remove(...activeClasses);
+    ultraBtn.classList.add(...inactiveClasses);
+  }
 }
 
 // Toggle Admin Edit Mode
@@ -160,6 +238,8 @@ function toggleAdminMode() {
 // Render Entire UI
 function renderApp() {
   renderAdminUI();
+  renderDensityUI();
+  updateClearSearchVisibility();
   renderCategoryFilterPills();
   renderLinkGrid();
 }
@@ -172,28 +252,22 @@ function renderAdminUI() {
 
   if (adminToggleBtn && adminBadge) {
     if (appState.isAdminMode) {
-      adminToggleBtn.classList.remove('bg-teal-700', 'hover:bg-teal-800');
-      adminToggleBtn.classList.add('bg-amber-600', 'hover:bg-amber-700', 'ring-2', 'ring-amber-300');
-      adminToggleBtn.innerHTML = `⚙️ ปิดโหมดแก้ไข`;
+      adminToggleBtn.className = 'px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-amber-950 font-semibold text-xs rounded-lg border border-amber-300 shadow-sm transition-colors flex items-center gap-1.5 active:scale-95';
+      adminToggleBtn.innerHTML = '✓ เสร็จสิ้น';
       adminBadge.classList.remove('hidden');
     } else {
-      adminToggleBtn.classList.remove('bg-amber-600', 'hover:bg-amber-700', 'ring-2', 'ring-amber-300');
-      adminToggleBtn.classList.add('bg-teal-700', 'hover:bg-teal-800');
-      adminToggleBtn.innerHTML = `⚙️ โหมดจัดการลิงก์`;
+      adminToggleBtn.className = 'px-3 py-1.5 bg-white/15 hover:bg-white/25 text-white font-medium text-xs rounded-lg border border-white/20 transition-colors flex items-center gap-1.5 active:scale-95';
+      adminToggleBtn.innerHTML = '⚙️ จัดการลิงก์';
       adminBadge.classList.add('hidden');
     }
   }
 
   if (addLinkBtnHeader) {
-    if (appState.isAdminMode) {
-      addLinkBtnHeader.classList.remove('hidden');
-    } else {
-      addLinkBtnHeader.classList.add('hidden');
-    }
+    addLinkBtnHeader.classList.toggle('hidden', !appState.isAdminMode);
   }
 }
 
-// Render Category Filter Pills
+// Render Compact Single-Line Category Filter Pills
 function renderCategoryFilterPills() {
   const container = document.getElementById('category-filter-container');
   if (!container) return;
@@ -201,12 +275,24 @@ function renderCategoryFilterPills() {
   const totalLinks = appState.links.length;
   const pinnedLinks = appState.links.filter(l => l.isPinned).length;
 
+  const pillBase = 'px-2.5 py-1 rounded-full font-medium text-xs whitespace-nowrap shrink-0 transition-all inline-flex items-center gap-1 cursor-pointer';
+
   let html = `
-    <button onclick="setCategoryFilter('all')" class="px-4 py-2 rounded-full font-medium text-sm transition-all shadow-sm ${appState.activeCategoryFilter === 'all' ? 'bg-teal-700 text-white shadow-md' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'}">
-      ทั้งหมด (${totalLinks})
+    <button type="button" onclick="setCategoryFilter('all')" class="${pillBase} ${
+      appState.activeCategoryFilter === 'all'
+        ? 'bg-teal-700 text-white shadow-sm'
+        : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200/90'
+    }">
+      <span>ทั้งหมด</span>
+      <span class="text-[11px] px-1.5 py-[1px] rounded-full ${appState.activeCategoryFilter === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-600'}">${totalLinks}</span>
     </button>
-    <button onclick="setCategoryFilter('pinned')" class="px-4 py-2 rounded-full font-medium text-sm transition-all shadow-sm flex items-center gap-1.5 ${appState.activeCategoryFilter === 'pinned' ? 'bg-amber-500 text-white shadow-md' : 'bg-white text-amber-700 hover:bg-amber-50 border border-amber-200'}">
-      ⭐ ปักหมุด (${pinnedLinks})
+    <button type="button" onclick="setCategoryFilter('pinned')" class="${pillBase} ${
+      appState.activeCategoryFilter === 'pinned'
+        ? 'bg-amber-500 text-white shadow-sm'
+        : 'bg-amber-50/70 text-amber-800 hover:bg-amber-100/80 border border-amber-200/80'
+    }">
+      <span>⭐ ปักหมุด</span>
+      <span class="text-[11px] px-1.5 rounded-full ${appState.activeCategoryFilter === 'pinned' ? 'bg-white/25 text-white' : 'bg-amber-200/70 text-amber-900'}">${pinnedLinks}</span>
     </button>
   `;
 
@@ -214,8 +300,13 @@ function renderCategoryFilterPills() {
     const catLinkCount = appState.links.filter(l => l.categoryId === cat.id).length;
     const isActive = appState.activeCategoryFilter === cat.id;
     html += `
-      <button onclick="setCategoryFilter('${cat.id}')" class="px-4 py-2 rounded-full font-medium text-sm transition-all shadow-sm ${isActive ? 'bg-teal-700 text-white shadow-md' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'}">
-        ${cat.name} (${catLinkCount})
+      <button type="button" onclick="setCategoryFilter('${cat.id}')" class="${pillBase} ${
+        isActive
+          ? 'bg-teal-700 text-white shadow-sm'
+          : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200/90'
+      }">
+        <span>${escapeHTML(cat.name)}</span>
+        <span class="text-[11px] px-1.5 rounded-full ${isActive ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-600'}">${catLinkCount}</span>
       </button>
     `;
   });
@@ -225,7 +316,8 @@ function renderCategoryFilterPills() {
 
 function setCategoryFilter(filterId) {
   appState.activeCategoryFilter = filterId;
-  renderApp();
+  renderCategoryFilterPills();
+  renderLinkGrid();
 }
 
 // Render Main Link Grid & Category Sections
@@ -233,18 +325,19 @@ function renderLinkGrid() {
   const container = document.getElementById('main-content-area');
   if (!container) return;
 
+  const gridClass = appState.density === 'ultra' ? 'link-grid density-ultra' : 'link-grid';
+
   // Filter links based on Search Query & Category Filter
-  let filtered = appState.links.filter(link => {
-    // Search match
+  const filtered = appState.links.filter(link => {
     if (appState.searchQuery) {
       const q = appState.searchQuery;
-      const titleMatch = link.title.toLowerCase().includes(q);
+      const titleMatch = (link.title || '').toLowerCase().includes(q);
       const descMatch = (link.description || '').toLowerCase().includes(q);
       const badgeMatch = (link.badge || '').toLowerCase().includes(q);
-      if (!titleMatch && !descMatch && !badgeMatch) return false;
+      const urlMatch = (link.url || '').toLowerCase().includes(q);
+      if (!titleMatch && !descMatch && !badgeMatch && !urlMatch) return false;
     }
 
-    // Category filter match
     if (appState.activeCategoryFilter === 'pinned') {
       return link.isPinned;
     } else if (appState.activeCategoryFilter !== 'all') {
@@ -255,13 +348,13 @@ function renderLinkGrid() {
 
   if (filtered.length === 0) {
     container.innerHTML = `
-      <div class="bg-white rounded-2xl p-12 text-center shadow-sm border border-slate-200 my-8">
-        <div class="w-20 h-20 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl">
+      <div class="bg-white rounded-2xl p-10 text-center shadow-sm border border-slate-200 my-4">
+        <div class="w-14 h-14 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl">
           🔍
         </div>
-        <h3 class="text-xl font-bold text-slate-700 mb-2">ไม่พบรายการลิงก์ที่ค้นหา</h3>
-        <p class="text-slate-500 mb-6">ลองเปลี่ยนคำค้นหา หรือเลือกหมวดหมู่อื่น</p>
-        <button onclick="clearSearchAndFilters()" class="px-5 py-2.5 bg-teal-700 hover:bg-teal-800 text-white rounded-xl font-medium transition-all shadow-sm">
+        <h3 class="text-base font-bold text-slate-700 mb-1">ไม่พบรายการลิงก์ที่ค้นหา</h3>
+        <p class="text-xs text-slate-500 mb-4">ลองเปลี่ยนคำค้นหา หรือเลือกหมวดหมู่อื่น</p>
+        <button type="button" onclick="clearSearchAndFilters()" class="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white rounded-xl text-xs font-medium transition-colors shadow-sm">
           แสดงลิงก์ทั้งหมด
         </button>
       </div>
@@ -271,72 +364,77 @@ function renderLinkGrid() {
 
   let html = '';
 
-  // Case 1: If filtering by Pinned or specific category, render single grid
+  // Case 1: Filtering by Pinned, specific category, or search query
   if (appState.activeCategoryFilter !== 'all' || appState.searchQuery) {
-    const filterTitle = appState.activeCategoryFilter === 'pinned' 
+    const filterTitle = appState.activeCategoryFilter === 'pinned'
       ? '⭐ รายการที่ปักหมุดไว้ (Pinned Links)'
-      : (appState.categories.find(c => c.id === appState.activeCategoryFilter)?.name || 'ผลการค้นหา');
+      : (appState.categories.find(c => c.id === appState.activeCategoryFilter)?.name || `ผลการค้นหา "${escapeHTML(appState.searchQuery)}"`);
 
     html += `
-      <div class="mb-8">
-        <div class="flex items-center justify-between mb-4 border-b border-slate-200 pb-3">
-          <h2 class="text-xl font-bold text-slate-800 flex items-center gap-2">
-            ${filterTitle}
-            <span class="text-sm font-normal bg-teal-100 text-teal-800 px-2.5 py-0.5 rounded-full">${filtered.length} รายการ</span>
+      <section class="mb-6">
+        <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-200/90">
+          <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+            <span>${filterTitle}</span>
+            <span class="text-xs font-semibold bg-teal-100 text-teal-800 px-2 py-0.5 rounded-full">${filtered.length} รายการ</span>
           </h2>
+          ${appState.searchQuery || appState.activeCategoryFilter !== 'all' ? `
+            <button type="button" onclick="clearSearchAndFilters()" class="text-xs text-teal-700 hover:text-teal-900 font-medium">
+              ดูทั้งหมด
+            </button>
+          ` : ''}
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
+        <div class="${gridClass}">
           ${filtered.map(link => renderLinkCardHTML(link)).join('')}
         </div>
-      </div>
+      </section>
     `;
   } else {
-    // Case 2: Render by Categories
-
-    // Section 1: Pinned Links Header if any pinned
+    // Case 2: All View (Compact Pinned Panel + Categorized Sections)
     const pinnedList = filtered.filter(l => l.isPinned);
     if (pinnedList.length > 0) {
       html += `
-        <div class="mb-10 bg-amber-50/60 p-6 rounded-2xl border border-amber-200/70">
-          <div class="flex items-center justify-between mb-4">
-            <h2 class="text-lg font-bold text-amber-900 flex items-center gap-2">
-              <span class="text-xl">⭐</span> รายการที่ปักหมุดใช้งานบ่อย (Pinned Links)
+        <section class="mb-5 bg-gradient-to-br from-amber-50/80 to-orange-50/40 px-3.5 py-3 rounded-2xl border border-amber-200/70">
+          <div class="flex items-center justify-between mb-2.5">
+            <h2 class="text-sm font-bold text-amber-900 flex items-center gap-1.5">
+              <span>⭐</span>
+              <span>รายการปักหมุดใช้งานบ่อย</span>
+              <span class="text-[11px] font-semibold bg-amber-200/80 text-amber-900 px-2 py-0.5 rounded-full">${pinnedList.length}</span>
             </h2>
-            <span class="text-xs font-semibold bg-amber-200 text-amber-900 px-2.5 py-1 rounded-full">${pinnedList.length} รายการ</span>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
+          <div class="${gridClass}">
             ${pinnedList.map(link => renderLinkCardHTML(link)).join('')}
           </div>
-        </div>
+        </section>
       `;
     }
 
-    // Section 2: Group by Categories
+    // Group by Categories
     appState.categories.forEach(category => {
       const categoryLinks = filtered.filter(l => l.categoryId === category.id);
       if (categoryLinks.length === 0) return;
 
       const catIconSvg = PRESET_ICONS[category.icon] || PRESET_ICONS.Folder;
+      const catColorClass = CATEGORY_ICON_COLORS[category.color] || CATEGORY_ICON_COLORS.teal;
 
       html += `
-        <div class="mb-10">
-          <div class="flex items-center justify-between mb-4 border-b border-slate-200 pb-3">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center p-2">
+        <section class="mb-5">
+          <div class="flex items-center justify-between gap-2 mb-2.5 pb-1.5 border-b border-slate-200/80">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="cat-icon-box w-7 h-7 rounded-lg ${catColorClass} flex items-center justify-center shrink-0">
                 ${catIconSvg}
               </div>
-              <div>
-                <h2 class="text-lg font-bold text-slate-800">${category.name}</h2>
-                ${category.description ? `<p class="text-xs text-slate-500">${category.description}</p>` : ''}
+              <div class="flex flex-col sm:flex-row sm:items-baseline sm:gap-2 min-w-0">
+                <h2 class="text-sm sm:text-[15px] font-bold text-slate-800 truncate">${escapeHTML(category.name)}</h2>
+                ${category.description ? `<p class="text-[11px] text-slate-400 truncate hidden md:block">${escapeHTML(category.description)}</p>` : ''}
               </div>
             </div>
-            <span class="text-xs font-semibold bg-slate-200 text-slate-700 px-2.5 py-1 rounded-full">${categoryLinks.length} รายการ</span>
+            <span class="text-[11px] font-semibold bg-slate-200/80 text-slate-600 px-2 py-0.5 rounded-full shrink-0">${categoryLinks.length}</span>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5">
+          <div class="${gridClass}">
             ${categoryLinks.map(link => renderLinkCardHTML(link)).join('')}
           </div>
-        </div>
+        </section>
       `;
     });
   }
@@ -344,75 +442,70 @@ function renderLinkGrid() {
   container.innerHTML = html;
 }
 
-// Generate Card HTML for a single link
+// Generate Compact Horizontal Card HTML (Stretched-Link Pattern)
 function renderLinkCardHTML(link) {
   const accentClass = link.color ? `accent-${link.color}` : 'accent-teal';
-  
+  const isUltra = appState.density === 'ultra';
+
   // Icon rendering logic (Preset SVG vs Custom URL vs Base64)
   let iconContentHTML = '';
   if (link.iconType === 'url' && link.iconValue) {
-    iconContentHTML = `<img src="${escapeHTML(link.iconValue)}" alt="${escapeHTML(link.title)}" class="w-11 h-11 object-contain rounded" onerror="this.onerror=null; this.src='https://via.placeholder.com/64?text=Icon';" />`;
+    iconContentHTML = `<img src="${escapeHTML(link.iconValue)}" alt="" loading="lazy" onerror="this.onerror=null; this.src='https://via.placeholder.com/48?text=Icon';" />`;
   } else if (link.iconType === 'file' && link.iconValue) {
-    iconContentHTML = `<img src="${link.iconValue}" alt="${escapeHTML(link.title)}" class="w-11 h-11 object-contain rounded" />`;
+    iconContentHTML = `<img src="${link.iconValue}" alt="" />`;
   } else {
-    // Preset
-    const iconSvg = PRESET_ICONS[link.iconValue] || PRESET_ICONS.Pill;
-    iconContentHTML = iconSvg;
+    iconContentHTML = PRESET_ICONS[link.iconValue] || PRESET_ICONS.Pill;
   }
 
+  const subText = link.description ? link.description : cleanURLDisplay(link.url);
+  const badgeHTML = link.badge
+    ? `<span class="badge-tint text-[10px] font-semibold px-1.5 py-[1px] rounded border truncate max-w-[92px] shrink-0">${escapeHTML(link.badge)}</span>`
+    : '';
+
   return `
-    <div class="bg-white rounded-2xl border border-slate-200 p-5 card-shadow card-hover ${accentClass} flex flex-col justify-between relative group ${appState.isAdminMode ? 'edit-mode-active' : ''}">
-      
-      <!-- Card Header: Badge & Quick Pin -->
-      <div class="flex items-start justify-between gap-2 mb-3">
-        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 truncate max-w-[120px]">
-          ${escapeHTML(link.badge || 'IPD')}
-        </span>
-        
-        <div class="flex items-center gap-1">
-          <button onclick="togglePinLink('${link.id}', event)" title="${link.isPinned ? 'ยกเลิกการปักหมุด' : 'ปักหมุดไว้ด้านบน'}" class="p-1.5 rounded-lg transition-colors ${link.isPinned ? 'text-amber-500 bg-amber-50 hover:bg-amber-100' : 'text-slate-300 hover:text-amber-400 hover:bg-slate-100'}">
-            ★
-          </button>
-
-          ${appState.isAdminMode ? `
-            <button onclick="openLinkModal('${link.id}', event)" title="แก้ไขลิงก์" class="p-1.5 rounded-lg text-slate-500 hover:text-teal-700 hover:bg-teal-50 transition-colors">
-              ✏️
-            </button>
-            <button onclick="openDeleteModal('${link.id}', event)" title="ลบลิงก์" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors">
-              🗑️
-            </button>
-          ` : ''}
-        </div>
+    <article class="link-card ${accentClass} group ${appState.isAdminMode ? 'edit-mode-active' : ''}" title="${escapeHTML(link.title)}${link.description ? ' — ' + escapeHTML(link.description) : ''} (${escapeHTML(cleanURLDisplay(link.url))})">
+      <!-- Compact Icon -->
+      <div class="compact-icon-box icon-bg" aria-hidden="true">
+        ${iconContentHTML}
       </div>
 
-      <!-- Main Clickable Area -->
-      <a href="${escapeHTML(link.url)}" target="${link.target || '_blank'}" rel="noopener noreferrer" class="flex flex-col items-center text-center flex-1 my-2 group-hover:opacity-95">
-        <!-- Big Icon Box -->
-        <div class="big-icon-box icon-bg rounded-2xl flex items-center justify-center mb-4 transition-transform group-hover:scale-110 shadow-sm">
-          ${iconContentHTML}
-        </div>
-
-        <!-- Title -->
-        <h3 class="font-bold text-slate-800 text-base leading-snug mb-1 line-clamp-2 group-hover:text-teal-700 transition-colors">
-          ${escapeHTML(link.title)}
+      <!-- Title & Compact Metadata -->
+      <div class="min-w-0 flex-1">
+        <h3 class="${isUltra ? 'text-[13px]' : 'text-[14px]'} font-semibold text-slate-800 leading-snug truncate group-hover:text-teal-700 transition-colors">
+          <a href="${escapeHTML(link.url)}" target="${link.target || '_blank'}" rel="noopener noreferrer" class="card-link">
+            ${escapeHTML(link.title)}
+          </a>
         </h3>
-
-        <!-- Description -->
-        ${link.description ? `
-          <p class="text-xs text-slate-500 line-clamp-2 mt-1 leading-relaxed">
-            ${escapeHTML(link.description)}
-          </p>
-        ` : ''}
-      </a>
-
-      <!-- Footer Open Link -->
-      <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
-        <span class="truncate max-w-[140px]" title="${escapeHTML(link.url)}">${cleanURLDisplay(link.url)}</span>
-        <span class="text-teal-600 font-semibold flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-          เปิดลิงก์ ➔
-        </span>
+        <div class="flex items-center gap-1.5 mt-0.5 min-w-0">
+          ${badgeHTML}
+          ${!isUltra ? `<span class="text-[11px] text-slate-400 truncate">${escapeHTML(subText)}</span>` : ''}
+        </div>
       </div>
-    </div>
+
+      <!-- Independent Right Actions (Elevated above stretched link via CSS) -->
+      <div class="flex items-center gap-0.5 shrink-0">
+        ${!appState.isAdminMode ? `
+          <span class="card-open-hint text-teal-600 text-xs font-semibold pr-0.5 hidden sm:inline" aria-hidden="true">↗</span>
+        ` : ''}
+
+        <button type="button" onclick="togglePinLink('${link.id}', event)" title="${link.isPinned ? 'ยกเลิกการปักหมุด' : 'ปักหมุดไว้ด้านบน'}" aria-label="${link.isPinned ? 'ยกเลิกการปักหมุด' : 'ปักหมุด'} ${escapeHTML(link.title)}" class="w-6 h-6 rounded-md flex items-center justify-center text-xs transition-colors ${
+          link.isPinned
+            ? 'text-amber-500 bg-amber-50 hover:bg-amber-100'
+            : 'text-slate-300 opacity-60 group-hover:opacity-100 hover:text-amber-500 hover:bg-slate-100'
+        }">
+          ★
+        </button>
+
+        ${appState.isAdminMode ? `
+          <button type="button" onclick="openLinkModal('${link.id}', event)" title="แก้ไขลิงก์" aria-label="แก้ไข ${escapeHTML(link.title)}" class="w-6 h-6 rounded-md flex items-center justify-center text-xs text-slate-500 hover:text-teal-700 hover:bg-teal-100/70 transition-colors">
+            ✏️
+          </button>
+          <button type="button" onclick="openDeleteModal('${link.id}', event)" title="ลบลิงก์" aria-label="ลบ ${escapeHTML(link.title)}" class="w-6 h-6 rounded-md flex items-center justify-center text-xs text-slate-400 hover:text-rose-600 hover:bg-rose-100/70 transition-colors">
+            🗑️
+          </button>
+        ` : ''}
+      </div>
+    </article>
   `;
 }
 
@@ -437,14 +530,11 @@ function openLinkModal(linkId = null, event = null) {
   const modal = document.getElementById('link-modal');
   const modalTitle = document.getElementById('link-modal-title');
   const categorySelect = document.getElementById('modal-link-category');
-  const presetSelect = document.getElementById('modal-preset-select');
 
-  // Populate category options
   if (categorySelect) {
-    categorySelect.innerHTML = appState.categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    categorySelect.innerHTML = appState.categories.map(c => `<option value="${c.id}">${escapeHTML(c.name)}</option>`).join('');
   }
 
-  // Populate preset icon options grid
   renderPresetIconPicker();
 
   if (linkId) {
@@ -461,7 +551,6 @@ function openLinkModal(linkId = null, event = null) {
     document.getElementById('modal-link-target').value = link.target || '_blank';
     document.getElementById('modal-link-pinned').checked = !!link.isPinned;
 
-    // Set Icon type
     if (link.iconType === 'url') {
       document.getElementById('icon-type-url').checked = true;
       document.getElementById('modal-icon-url').value = link.iconValue || '';
@@ -499,10 +588,8 @@ function renderPresetIconPicker() {
   let html = '';
   Object.keys(PRESET_ICONS).forEach(iconKey => {
     html += `
-      <button type="button" onclick="selectPresetIcon('${iconKey}')" id="preset-btn-${iconKey}" class="preset-icon-item p-2 rounded-xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50 flex items-center justify-center transition-all">
-        <div class="w-6 h-6 text-slate-700">
-          ${PRESET_ICONS[iconKey]}
-        </div>
+      <button type="button" onclick="selectPresetIcon('${iconKey}')" id="preset-btn-${iconKey}" class="preset-icon-item p-2 rounded-xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50 flex items-center justify-center transition-all text-slate-700">
+        ${PRESET_ICONS[iconKey]}
       </button>
     `;
   });
@@ -574,7 +661,6 @@ function handleSaveLink(e) {
     return;
   }
 
-  // Determine icon type & value
   let iconType = 'preset';
   let iconValue = 'Pill';
 
@@ -590,7 +676,6 @@ function handleSaveLink(e) {
   }
 
   if (appState.editingLinkId) {
-    // Edit existing
     const index = appState.links.findIndex(l => l.id === appState.editingLinkId);
     if (index !== -1) {
       appState.links[index] = {
@@ -609,7 +694,6 @@ function handleSaveLink(e) {
       showToast(`บันทึกการแก้ไข "${title}" เรียบร้อยแล้ว`, 'success');
     }
   } else {
-    // Add new
     const newLink = {
       id: 'link-' + Date.now(),
       title,
@@ -665,16 +749,16 @@ function confirmDeleteLink() {
 
 // Export Backup JSON
 function exportJSONBackup() {
-  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({
+  const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({
     version: '1.0',
     exportDate: new Date().toISOString(),
     categories: appState.categories,
     links: appState.links
   }, null, 2));
-  
+
   const downloadAnchor = document.createElement('a');
-  downloadAnchor.setAttribute("href", dataStr);
-  downloadAnchor.setAttribute("download", `cth-ipd-links-backup-${new Date().toISOString().slice(0,10)}.json`);
+  downloadAnchor.setAttribute('href', dataStr);
+  downloadAnchor.setAttribute('download', `cth-ipd-links-backup-${new Date().toISOString().slice(0, 10)}.json`);
   document.body.appendChild(downloadAnchor);
   downloadAnchor.click();
   downloadAnchor.remove();
@@ -728,23 +812,19 @@ function showToast(message, type = 'info') {
   const toast = document.createElement('div');
   const bgClass = type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-rose-600' : 'bg-slate-800';
 
-  toast.className = `${bgClass} text-white px-5 py-3 rounded-xl shadow-lg flex items-center gap-3 text-sm font-medium transition-all transform translate-y-2 opacity-0 duration-300 mb-2`;
-  toast.innerHTML = `
-    <span>${message}</span>
-  `;
+  toast.className = `${bgClass} text-white px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2 text-xs sm:text-sm font-medium transition-all transform translate-y-2 opacity-0 duration-300 mb-2`;
+  toast.textContent = message;
 
   toastContainer.appendChild(toast);
 
-  // Trigger animation
   setTimeout(() => {
     toast.classList.remove('translate-y-2', 'opacity-0');
   }, 10);
 
-  // Auto remove after 3s
   setTimeout(() => {
     toast.classList.add('opacity-0', 'translate-y-2');
     setTimeout(() => toast.remove(), 300);
-  }, 3000);
+  }, 2800);
 }
 
 // Helper Utilities
@@ -767,7 +847,7 @@ function cleanURLDisplay(url) {
 
 function escapeHTML(str) {
   if (!str) return '';
-  return str.replace(/[&<>'"]/g, 
+  return str.replace(/[&<>'"]/g,
     tag => ({
       '&': '&amp;',
       '<': '&lt;',

@@ -37,6 +37,20 @@ const DEFAULT_CATEGORIES = [
 ];
 
 const DEFAULT_LINKS = [
+  {
+    "id": "link-refer-node-2570",
+    "title": "รายการยา รพ.เครือข่าย",
+    "url": "https://suriyasuwannama.github.io/ipdcthlink/Refer_Node_ChiangMai_2570_Matrix_Updated.html",
+    "categoryId": "rx-system",
+    "badge": "Refer 2570",
+    "description": "เปรียบเทียบรายการยา Refer ราย Node จ.เชียงใหม่ ปี 2570",
+    "color": "teal",
+    "target": "_blank",
+    "isPinned": false,
+    "iconType": "preset",
+    "iconValue": "Hospital",
+    "syncVersion": 2
+  },
     {
       "id": "link-1796089200043",
       "title": "HRMS",

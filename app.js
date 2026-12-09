@@ -8,6 +8,7 @@ const STORAGE_KEY_LINKS = 'cth_ipd_portal_links_v1';
 const STORAGE_KEY_CATEGORIES = 'cth_ipd_portal_categories_v1';
 const STORAGE_KEY_ADMIN = 'cth_ipd_portal_admin_mode';
 const STORAGE_KEY_DENSITY = 'cth_ipd_portal_density_v1';
+const STORAGE_KEY_SEEN_DEFAULTS = 'cth_ipd_portal_seen_defaults_v1';
 
 // Category Icon Color Map
 const CATEGORY_ICON_COLORS = {
@@ -71,14 +72,33 @@ function loadData() {
     const savedLinks = localStorage.getItem(STORAGE_KEY_LINKS);
     const savedAdmin = localStorage.getItem(STORAGE_KEY_ADMIN);
     const savedDensity = localStorage.getItem(STORAGE_KEY_DENSITY);
+    const savedSeenDefaults = localStorage.getItem(STORAGE_KEY_SEEN_DEFAULTS);
 
     appState.categories = (savedCategories && savedCategories !== 'undefined') ? JSON.parse(savedCategories) : [...DEFAULT_CATEGORIES];
-    appState.links = (savedLinks && savedLinks !== 'undefined') ? JSON.parse(savedLinks) : [...DEFAULT_LINKS];
+    const hasSavedLinks = savedLinks && savedLinks !== 'undefined';
+    appState.links = hasSavedLinks ? JSON.parse(savedLinks) : [...DEFAULT_LINKS];
     appState.isAdminMode = savedAdmin === 'true';
     appState.density = savedDensity === 'ultra' ? 'ultra' : 'compact';
 
     if (!appState.categories || appState.categories.length === 0) appState.categories = [...DEFAULT_CATEGORIES];
     if (!appState.links || appState.links.length === 0) appState.links = [...DEFAULT_LINKS];
+
+    // Auto-merge newly added DEFAULT_LINKS from GitHub without overwriting user edits/deletions
+    if (hasSavedLinks) {
+      const seenIds = (savedSeenDefaults && savedSeenDefaults !== 'undefined') ? JSON.parse(savedSeenDefaults) : null;
+      const newDefaults = DEFAULT_LINKS.filter(dl => {
+        if (appState.links.some(l => l.id === dl.id)) return false;
+        return Array.isArray(seenIds) ? !seenIds.includes(dl.id) : (dl.syncVersion >= 2);
+      });
+
+      if (newDefaults.length > 0) {
+        appState.links = [...newDefaults, ...appState.links];
+        localStorage.setItem(STORAGE_KEY_LINKS, JSON.stringify(appState.links));
+      }
+
+      const mergedSeen = Array.from(new Set([...(Array.isArray(seenIds) ? seenIds : []), ...DEFAULT_LINKS.map(l => l.id)]));
+      localStorage.setItem(STORAGE_KEY_SEEN_DEFAULTS, JSON.stringify(mergedSeen));
+    }
   } catch (error) {
     console.error('Storage Error: ', error);
     appState.categories = [...DEFAULT_CATEGORIES];
@@ -94,6 +114,16 @@ function saveData() {
   localStorage.setItem(STORAGE_KEY_LINKS, JSON.stringify(appState.links));
   localStorage.setItem(STORAGE_KEY_ADMIN, appState.isAdminMode);
   localStorage.setItem(STORAGE_KEY_DENSITY, appState.density);
+  const existingSeen = (() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_SEEN_DEFAULTS);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  })();
+  const mergedSeen = Array.from(new Set([...existingSeen, ...DEFAULT_LINKS.map(l => l.id)]));
+  localStorage.setItem(STORAGE_KEY_SEEN_DEFAULTS, JSON.stringify(mergedSeen));
 }
 
 // Setup Main Event Listeners
@@ -201,7 +231,7 @@ function updateClearSearchVisibility() {
 
 function setDensity(mode) {
   appState.density = mode === 'ultra' ? 'ultra' : 'compact';
-  saveData();
+  localStorage.setItem(STORAGE_KEY_DENSITY, appState.density);
   renderDensityUI();
   renderLinkGrid();
 }
